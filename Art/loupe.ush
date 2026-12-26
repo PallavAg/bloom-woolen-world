@@ -1,0 +1,43 @@
+// A macro lens with the focus ramp tilted into the set. The native camera
+// supplies near-field bokeh. Beyond the trail the matte textile and sky use
+// two softer circles of confusion. All radii are fractions of the film gate.
+float3 original=Plate.rgb;
+#if POST_PROCESS_MATERIAL
+float depthCm=DistanceCM.r;
+float distanceToContour=abs(Batting.r-depthCm);
+float model=1.-smoothstep(4.,13.,distanceToContour);
+float cotton=model*smoothstep(4.,6.,Kind.r);
+float ridge=model*(1.-cotton);
+float cycle=smoothstep(4800.,6020.,depthCm);
+float optical=smoothstep(570.,1770.,depthCm);
+float radius=.00046+optical*.00041+ridge*.00105+cotton*.00196+cycle*.00134;
+float strength=.148+optical*.137+.54*max(model,cycle);
+float outOfFocus=smoothstep(.7,5.79,abs(depthCm-Objective.x)*.01);
+float dreamy=Objective.y*max(outOfFocus*.749,smoothstep(948.,1594.,depthCm));
+radius=lerp(radius,.00189+cycle*.00161+ridge*.00042,dreamy);
+strength=lerp(strength,1.,dreamy);
+float2 uv=GetDefaultSceneTextureUV(Parameters,14);
+float2 px=GetSceneTextureBufferSize(14).zw*GetSceneTextureViewSize(14).x;
+float4 clampUv=GetSceneTextureUVMinMax(14);
+float3 disc=original;
+float weight=1.;
+static const float2 taps[16]={
+   float2(.198,.093),float2(-.291,.142),float2(.106,-.366),float2(.194,.416),
+   float2(-.495,-.166),float2(.529,-.247),float2(-.227,.579),float2(-.242,-.63),
+   float2(.647,.348),float2(-.723,.193),float2(.43,-.679),float2(.181,.817),
+   float2(-.71,-.492),float2(.912,-.113),float2(-.63,.721),float2(-.052,-.981)};
+[unroll] for(int i=0;i<16;i++){
+    float2 at=clamp(uv+taps[i]*radius*px,clampUv.xy,clampUv.zw);
+    float3 q=SceneTextureLookup(at,14,true).rgb;
+    float w=1.-.43*dot(taps[i],taps[i]);
+    disc+=w*q;
+    weight+=w;
+}
+disc/=weight;
+float3 result=lerp(original,disc,saturate(strength));
+// Delicate warm halation where the luminous part of the field touches a shadow.
+result+=max(0.,disc-original)*float3(.085,.042,.013)*smoothstep(.33,1.46,disc.r);
+return result;
+#else
+return original;
+#endif

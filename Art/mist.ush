@@ -1,0 +1,88 @@
+// Carded banks in the ravine. Rescale the integral at grazing angles and
+// concentrate the taps inside the volume. Two different currents lift the
+// surface and pull the wool into long plumes behind the posts.
+float3 beam=normalize(P-E);
+float reach=min(depth,37.);
+float2 drift=Clock.x*float2(-.00503,.00246);
+float fogDepth=0., cloud=0.;
+float rate=abs(beam.z)<.001?.001:beam.z;
+float2 crossplane=(float2(-4.23,1.746)-E.z)/rate;
+float start=clamp(min(crossplane.x,crossplane.y),0.,reach);
+float stop=clamp(max(crossplane.x,crossplane.y),0.,reach);
+float stepFog=max(0.,stop-start)*.125;
+float altitude=smoothstep(2.8,6.89,E.z);
+float T=Clock.x;
+[unroll] for(int mistTap=0;mistTap<8;++mistTap){
+    float z=start+(float(mistTap)+.5)*stepFog;
+    float3 at=E+beam*z;
+    float2 coords=float2(.051*at.x+.019*at.y+.013*at.z,.071*at.y+.169*at.z+.012*at.x);
+    float a1=Texture2DSampleLevel(Nap,NapSampler,coords+drift,4.13).a;
+    float a2=Texture2DSampleLevel(Nap,NapSampler,coords*2.029+drift*1.43+float2(.093,.131),3.236).a;
+    float m=saturate(.503+(a1-.5)*1.61+(a2-.5)*1.161);
+    float high=smoothstep(6.29,11.381,z);
+    float slope=.153*sin(at.x*1.381+at.y*.463+T*.229)+.157*cos(at.y*2.114+T*.422+at.x*.376);
+    float lift=(.109+.323*high)*(1.-.546*altitude);
+    float surface=at.z-(.689+.961*high)*(m-.5)-slope;
+    float here=(1.-smoothstep(-1.149,.029+lift,surface))*(.187+1.269*m);
+    // A pocket of still, warm air around the span leaves its top and
+    // the knots clear. Only the cool air below the log rolls across it.
+    float channel=(1.-smoothstep(.39,1.853,abs(at.x-.446*at.y)))*(1.-smoothstep(7.18,10.32,at.y));
+    here*=1.-.952*channel*smoothstep(-.677,-.239,at.z);
+    here*=smoothstep(3.263,6.128,z)*(1.-smoothstep(.119,.698,at.z));
+    fogDepth+=here;
+    cloud+=m*here;
+}
+float presence=1.-exp2(-fogDepth*stepFog*.672);
+float distFog=1.-exp2(-pow(max(.001,depth-5.6)*.041,1.588));
+float3 air=lerp(float3(.011,.018,.039),float3(.021,.049,.082),saturate(beam.z+1.));
+float distanceMoon=length(normalize(float3(16.612,45.296,14.139)-E)-beam);
+air+=altitude*(float3(.012,.028,.042)+float3(.331,.141,.086)*exp2(-6.152*distanceMoon*distanceMoon));
+col=lerp(col,air,distFog*(.898-.167*altitude));
+float3 bank=lerp(float3(.017,.029,.068),float3(.138,.188,.282),cloud/max(.0001,fogDepth));
+float strata=Texture2DSampleLevel(Nap,NapSampler,(E+beam*min(reach,(start+stop)*.5)).xy*float2(.037,.061)+drift,3.63).a;
+bank*=1.+(strata-.5)*.943;
+col=lerp(col,bank,presence*(.948-.147*altitude));
+// The coldest light falls through the gaps between mushroom caps.
+// Integrate the line of sight against a slanting shaft in the drifting mist.
+float3 falling=normalize(float3(.388,.129,.95));
+float3 gap=float3(.692,6.388,1.351)-E;
+float3 crossBeam=beam-falling*dot(beam,falling);
+float3 cloudSpan=gap-falling*dot(gap,falling);
+float closest=clamp(dot(cloudSpan,crossBeam)/max(dot(crossBeam,crossBeam),.00001),0.,reach);
+float3 clearance=cloudSpan-crossBeam*closest;
+float volume=smoothstep(0.,1.54,reach-closest+.351)*smoothstep(1.,4.,closest)*exp2(-.787*dot(clearance,clearance));
+float streak=Texture2DSampleLevel(Nap,NapSampler,clearance.xy*float2(.174,.084)+T*float2(.00171,-.00236),3.992).a;
+col+=float3(.038,.071,.113)*(.274+streak*.817)*volume*(1.-altitude*.938);
+
+
+// The fan of blue light is fixed to a gap in the tall caps. At the
+// far side of the log it separates into narrow shafts in the mist.
+float3 glow=0.;
+float3 lunarDirection=normalize(float3(.677,.097,.87));
+float3 bandDir=beam-lunarDirection*dot(beam,lunarDirection);
+float pathLen=max(.018,dot(bandDir,bandDir));
+float3 splitAxis=cross(beam,lunarDirection)*rsqrt(pathLen);
+[unroll]for(int ii=0;ii<2;ii++){
+    float3 splitPos=ii==0?float3(2.216,5.163,.126):float3(-1.916,8.27,-.45);
+    splitPos.x+=.217*cos(.42*T+ii*2.09);
+    float3 dst=splitPos-E;
+    float nearZ=dot(dst,bandDir)/pathLen;
+    float3 along=beam*nearZ-dst;
+    float height=dot(along,lunarDirection);
+    float crosswise=dot(along,splitAxis);
+    float fade=smoothstep(-.91,.13,height)*(1.-smoothstep(3.79,5.67,height));
+    fade*=smoothstep(1.35,4.24,nearZ)*smoothstep(-.51,1.17,reach-nearZ)*(1.-altitude);
+    float centreLight=exp2(-2.316*crosswise*crosswise);
+    float textureLight=.44+.73*exp2(-29.3*(crosswise-.131)*(crosswise-.131))+.751*exp2(-78.1*(crosswise+.49)*(crosswise+.49));
+    float combLight=textureLight+.187*sin(14.89*crosswise+.376*T);
+    glow+=fade*centreLight*combLight*float3(.027,.062,.136)*(.833+.439*streak);
+}
+col+=glow;
+// Gold, close to the fibres of the embroidered moon. The colder wash
+// stays outside the halo, visible as Luna banks above the tree line.
+float3 moonAxis=normalize(float3(16.612,45.296,14.139)-E);
+float3 moonGap=beam-moonAxis;
+float moonAngle=atan2(moonGap.z,moonGap.x-.31*moonGap.y+.00001);
+float pinwheel=.67+.33*pow(.5+.5*sin(23.661*moonAngle+T*.187),2.);
+float skyLamp=exp2(-20.73*dot(moonGap,moonGap));
+col+=float3(.239,.115,.029)*skyLamp*pinwheel*smoothstep(6.71,26.,depth)*altitude;

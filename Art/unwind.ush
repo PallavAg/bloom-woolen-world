@@ -1,0 +1,47 @@
+// All stroke vertices carry the position of the centre of their ply.
+// Only a short section of thread is ever loose. The end disappears inside
+// the rotating ball, along with the fine hairs belonging to its core.
+float t=Weaving.x;
+float sec=Weaving.z;
+float id=round(UV1.y);
+float3 R=HoopR.xyz;
+float3 U=HoopU.xyz;
+float3 F=normalize(cross(R,U)+float3(.00001,0.,0.))*length(R);
+float3 ball=Cotton.xyz;
+if(id==-8.){
+    // Squash all the crossings and their nap in world space. The crest
+    // travels from sole to crown, independent of which ply is underneath.
+    float3 d=WPos.xyz-ball;
+    float latitude=saturate(.5+.49*d.z/max(.1,Honey.z));
+    float age=Rebound.y;
+    float band=latitude-3.78*age;
+    float pulse=Rebound.z*smoothstep(.0,.032,age)*(1.-smoothstep(.061,.31,age));
+    float wave=(exp2(-55.*band*band)-.49*exp2(-61.*(band+.177)*(band+.177)))*pulse;
+    float stretch=rsqrt(max(.65,1.-Rebound.x))-1.;
+    return d*float3(stretch+.065*wave,stretch+.065*wave,-Rebound.x+.019*wave);
+}
+if(id< -13.5){
+    float3 local=float3(UV2,UV3.x);
+    float3 delta=WPos.xyz-HoopO.xyz-R*local.x-U*local.y+F*local.z;
+    float pulse=UV3.y;
+    float envelope=smoothstep(.064,.418,sec)*(1.-smoothstep(4.743,5.067,t));
+    float age=frac(sec*1.414+pulse);
+    float energy=envelope*smoothstep(.0,.191,age)*(1.-smoothstep(.474,1.,age));
+    float radius=Honey.z;
+    float3 drift=local.yxz*max(12.,radius)*(.79+age*.915);
+    drift.z+=age*12.;
+    drift.y+=6.7*sin(pulse*11.+age*5.);
+    return ball+drift+delta*energy*(.722+radius*.017)-WPos.xyz;
+}
+if(id==1. && sec>0.){
+    if(sec>2.155)return HoopO.xyz-WPos.xyz;
+    float3 center=HoopO.xyz+R*UV2.x+U*UV2.y-F*UV3.x;
+    float3 strands=WPos.xyz-center;
+    float x=UV2.x-Honey.x;
+    float y=UV2.y-Honey.y;
+    float tug=smoothstep(-.479,.179,x+.087*y+.267*smoothstep(1.91,2.149,sec))*smoothstep(0.,.333,sec);
+    float3 hook=(.023*R+.121*U-.054*F)*sin(tug*3.141593);
+    float3 end=ball-.119*R+U*y*.194;
+    return lerp(center,end,tug)+hook+strands*(1.-tug*tug)-WPos.xyz;
+}
+return float3(0.,0.,0.);

@@ -1,0 +1,22 @@
+float3 w=WPos.yxz*.01-StageShift.xyz;
+float k=UV1.x;
+float3 offset=0.;
+float t=Clock.x;
+if(k==30.||k==31.||k==16.||k==29.||k==39.||k==36.||k==48.){
+    float bend=smoothstep(-.08,3.13,w.y)*(1.-smoothstep(3.13,6.908,w.y))*smoothstep(-1.,.15,w.z);
+    float flutter=sin(t*1.561+w.x*1.77+w.y*2.71);
+    float3 taps[3]={Pulse0.xyz,Pulse1.xyz,Pulse2.xyz};
+    float wave=0.;
+    [unroll]for(int j=0;j<3;++j){
+        float dt=t-taps[j].z;
+        float travel=length(w.xy-taps[j].xy);
+        float contact=exp2(-travel*travel*8.-dt*dt*56.);
+        float beat=dt-travel*.42;
+        wave+=-3.31*contact+smoothstep(.0,.164,beat)*exp2(-max(0.,beat)*3.1)*sin(beat*15.3)*4.25;
+    }
+    bend*=(1.-smoothstep(.866,1.393,abs(w.x-.441*w.y)))*(1.-smoothstep(1.02,1.64,w.z));
+    float weight=smoothstep(-.08,3.13,Walker.y)*(1.-smoothstep(3.13,6.908,Walker.y))*(1.-smoothstep(.85,1.441,Walker.z));
+    offset.z=wave+bend*(2.81*sin(t*1.581+w.y*.149)-4.4*weight);
+    if(k==39.)offset.x+=1.27*flutter;
+}
+return offset.yxz;

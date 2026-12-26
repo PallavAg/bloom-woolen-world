@@ -1,0 +1,25 @@
+float depth=length(WPos.xyz-CamPoint.xyz)*.01;
+float mist=saturate(1.0-exp2(-pow(max(0.,depth-3.3)*.022,1.636)));
+float3 ether=float3(.073,.153,.184)+float3(.224,.148,.083)*pow(phase,5.);
+float reveal=smoothstep(2.9,11.02,Clock.y)*smoothstep(306.,631.,CamPoint.z);
+float behind=smoothstep(15.,34.,depth);
+float distantHill=(k==0.||k==5.)?1.:0.;
+col=lerp(col,ether,mist*(.361+.191*distantHill));
+col+=float3(1.,.514,.253)*.012*pow(phase,5.);
+float3 amberAir=float3(.048,.117,.149)+float3(.159,.079,.029)*pow(phase,5.);
+col=lerp(col,amberAir,behind*reveal*.247);
+col+=reveal*smoothstep(7.,28.,depth)*float3(.009,.007,.005);
+col+=float3(.067,.023,.004)*awake*.57*pow(phase,4.)*skyVis;
+// Warm materials can hold saturated shadows despite the sun's gold edge.
+if(k==0.){
+    float pink=smoothstep(.055,.342,pigment.r-pigment.g);
+    col*=lerp(float3(.861,1.072,1.11),float3(1.238,.926,.986),pink);
+    col+=float3(.006,.021,.024)*(1.-pink)*skyVis;
+}
+if(k==1.||k==18.)col*=float3(.906,1.017,.93);
+if(k==2.)col*=float3(.961,.893,.793);
+if(k==13.)col*=float3(.991,.904,.823);
+if(k==12.)col*=float3(1.134,.91,.817);
+if(k==19.||k==14.)col*=float3(1.121,.873,.827);
+// @shaft
+return max(col,0.);

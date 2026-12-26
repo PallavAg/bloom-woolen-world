@@ -1,0 +1,70 @@
+// Wool under a large side light with a cool bounce and a warm rim.
+// Color uses the strand's own UV coordinates, so the texture turns with it.
+float3 n=normalize(Nrm.xyz)*Face;
+float3 V=normalize(Eye.xyz);
+float mode=round(UV1.y);
+float lensFacing=saturate(dot(n,V));
+float3 lightDir=normalize(float3(-.414,-.809,.714));
+float slope=dot(n,lightDir);
+float edge=pow(1.-lensFacing,2.21);
+float warm=saturate(slope*.788+.331);
+float3 colour=pow(max(Tint.rgb,.001),2.13);
+float2 uv=UV0*5.64;
+float4 nap=Texture2DSampleBias(Nap,NapSampler,uv,-.14);
+float4 ply=Texture2DSampleBias(Ply,PlySampler,uv,-.206);
+float4 spun=lerp(nap,ply,(UV1.x==3.||UV1.x==16.)?.83:.049);
+float4 wool=Texture2DSampleBias(Pile,PileSampler,uv*.371,-.152);
+float value=exp2((spun.z-.469)*1.175+(.481-spun.w)*.472+(wool.z-.50)*.769);
+float3 key=warm*float3(1.146,.891,.609)+warm*warm*float3(.184,.091,.069);
+float3 fill=lerp(float3(.276,.171,.146),float3(.249,.388,.493),saturate(.472+.535*n.z));
+float3 rim=float3(1.,.68,.33)*(edge*1.14+.017)*saturate(.372+slope);
+float3 tint=colour*(key+fill)+rim*(.089+sqrt(colour)*.814);
+float ao=clamp(.065+1.163*Knot,.116,1.112);
+float3 shadows=lerp(float3(.713,.593,.524),float3(1.,1.,1.),saturate(ao));
+float ivory=(mode==1.||mode==-8.)?1.:.0;
+if(ivory>.5){
+    // A small pool of warm light travels over the letters under the ball.
+    float3 d=(Cotton.xyz-WPos.xyz)/max(.1,Honey.z);
+    float along=saturate(.238+dot(n,normalize(d+.0001)));
+    float glint=pow(saturate(dot(n,normalize(float3(-.277,-.75,.994)))),4.);
+    tint+=sqrt(colour)*float3(.306,.219,.122)*glint;
+    tint*=float3(1.027,1.043,1.064)-.134*saturate(-n.z);
+    if(mode==1.){
+        float gather=smoothstep(.055,.411,Weaving.z);
+        float gleam=exp2(-.517*dot(d,d));
+        tint+=float3(1.,.511,.138)*(along*.838+.244)*gleam*gather;
+        // Tiny variation on the fine filaments wrapped round each ply.
+        if(UV1.x==16.) tint*=1.072;
+    }
+    if(mode==-8.){
+        float3 shell=normalize(WPos.xyz-Cotton.xyz+.000001);
+        float gold=smoothstep(-.56,.782,dot(shell,lightDir));
+        float fresnel=pow(1.-saturate(dot(shell,V)),2.92);
+        tint*=lerp(float3(.425,.305,.238),float3(1.21,1.169,1.137),gold);
+        tint+=fresnel*(.18+.76*gold)*float3(1.238,.728,.327);
+    }
+}
+if(mode<=-2.&&mode>=-7.){
+    float3 d=(Cotton.xyz-WPos.xyz)/max(1.,Honey.z);
+    float h=max(0.,dot(d,lightDir));
+    float3 r=d-h*lightDir;
+    tint*=1.-.75*exp2(-dot(r,r)*1.175-.129*h*h);
+    if(mode>=-5.)tint*=.667;
+    float sideLight=pow(saturate(dot(n,normalize(float3(.236,-.519,.779)))),2.);
+    tint+=sideLight*float3(.548,.312,.132)*(.09+.73*sqrt(colour));
+    tint*=.58+.42*saturate(.87*ao+.12*n.z);
+}
+if(mode<=-8.5&&mode>-10.5){
+    float glow=sin(3.1*Clock.x+WPos.z*.073+WPos.y*.031);
+    tint+=float3(1.024,.612,.17)*(.621+.486*glow)*(mode<-9.5?.691:1.53);
+}
+if(mode==0.||mode==-11.)tint*=1.11;
+tint*=ao*shadows;
+if(mode<-11.5)tint=tint*1.45+float3(.747,.328,.056);
+if(mode<-13.5)tint+=float3(1.662,.733,.186);
+float under=saturate(.43-.57*n.z-.14*slope);
+if(mode==1.)tint*=1.026-.166*under;
+if(mode>=-7.&&mode<=-2.)tint*=.801+.27*warm;
+// Tiny felt petals transmit some light, even on the inside of the fold.
+if(mode==-6.||mode==-7.||mode==0.) tint=max(tint,colour*float3(.258,.193,.161));
+return max(tint*value,0.);

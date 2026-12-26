@@ -1,0 +1,44 @@
+// Keep a recognisable bend and thickness as each little piece tumbles.
+float3 p=WPos.yxz*.01;
+float3 centre=float3(UV2,UV3.x);
+float3 strand=p-centre;
+float kind=UV1.x;
+float u=UV0.x;
+float v=UV0.y;
+float phase=UV1.y;
+float time=Clock.x;
+float roll=time*(.691+u*.558)+phase*6.2832;
+float3 fly=centre;
+float strength=.276+.71*smoothstep(-1.,.368,sin(roll));
+if(kind==0.){
+    fly+=float3(.26*sin(roll*.67+v),.138*cos(roll+.18),.085*sin(roll*1.41)+.29*cos(roll*.519));
+    float depth=length(CamPoint.yxz*.01-fly);
+    strength*=smoothstep(.75,2.81,depth)*(1.-smoothstep(7.,14.7,depth));
+}
+if(kind>=1.&&kind<4.) {
+    float3 event=kind==1.?Pulse0.xyz:(kind==2.?Pulse1.xyz:Pulse2.xyz);
+    float floorLevel=kind==1.?Heights.x:(kind==2.?Heights.y:Heights.z);
+    float age=saturate((time-event.z-.086*u)/(.83+.84*v));
+    float through=1.-pow(1.-age,3.);
+    float radius=.096+.666*through*(.347+.71*u);
+    float az=phase*6.283+.47*age+.31*event.x;
+    fly=float3(event.xy+radius*float2(cos(az),sin(az)),floorLevel+.016);
+    fly.z+=(.24+.73*v)*sin(2.33*age)*(.57+.43*age);
+    fly.x+=.16*age;
+    strength=(1.-smoothstep(.45,1.,age))*smoothstep(.0,.121,age);
+    roll=az+age*(2.67+5.*v);
+}
+if(kind==4.){
+    float distanceToMill=length(centre.xy-Spool.xy);
+    float after=Clock.y-distanceToMill*Spool.z-.455*u;
+    float age=saturate(after/(3.84+8.49*v));
+    float late=smoothstep(.84,7.11,Clock.y);
+    fly.z+=age*(.63+2.56*v);
+    fly.xy+=float2(.22*sin(roll*1.19)+.828*age,.35*cos(roll));
+    strength=(1.-smoothstep(.51,1.,age))*smoothstep(.0,.11,age)*(.867+.41*late);
+}
+float sn=sin(roll),cs=cos(roll);
+float3 turn=float3(strand.x*cs-strand.y*sn,strand.y*cs+strand.x*sn,strand.z);
+float s=sin(roll*1.41),c=cos(roll*1.41);
+turn.xz=float2(turn.x*c-turn.z*s,turn.z*c+turn.x*s);
+return (fly-p+turn*strength).yxz*100.;

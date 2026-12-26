@@ -1,0 +1,39 @@
+// Knot is the time that a patch of cloth is first caught on the needles.
+// For a rock, lift the whole piece. For yarn, bring it in from the side.
+if(Weaving.y>.5 && Knot>.012){
+    float age=Weaving.x-Knot*5.8;
+    float rise=k==0.?1.17:k==1.?.916:k==12.?.713:k==9.?.49:k==5.?.685:.39;
+    float f=saturate(age/rise);
+    float crest=sin(3.141593*f);
+    float tail=pow(1.-f,3.)-.089*crest*crest;
+    if(k==0.){
+        float wave=Weaving.x-.014*clamp(w.x,-7.,10.);
+        offset.z-=1765.*pow(1.-smoothstep(.239,1.374,wave),1.83);
+    }
+    else if(k==1.||k==9.||k==22.){
+        float wave=Weaving.x-.009*(sqrt(.91+w.x*w.x)-1.);
+        // Keep the far edge below the horizon until the quilted hills
+        // behind it are high enough to conceal the edge of the set.
+        float farPiece=smoothstep(14.,26.,w.y);
+        offset.z-=1807.*pow(1.-smoothstep(.711,1.553,wave),1.87)
+                  +1323.*farPiece*(1.-smoothstep(1.065,1.637,wave));
+        // Carry the river up with its bed, then feed yarn downstream.
+        // The very front curls up like a little wave as the plies settle.
+        if(k!=1.){
+            float pour=saturate(age/.129);
+            float low=1.-pour;
+            offset.xy-=float2(8.71,-5.23)*low*low;
+            offset.z+=6.42*sin(pour*3.141593)-16.28*low*low;
+        }
+    }
+    else if(k==5.){/* Each cotton puff has its own movable pivot. */}
+    else if(k==12.||k==6.){
+        offset.z-=164.*tail;
+        offset.x+=sin(w.x)*crest*16.;
+    }
+    else if(k==2.||k==19.||k==16.){
+        offset.z+=(k==2.?4.7:11.2)*crest-2.14*tail;
+        offset.x+=4.33*tail;
+    }
+    else offset.z-=67.*tail;
+}

@@ -1,0 +1,18 @@
+float3 P=WPos.yxz*.01-StageShift.xyz;
+float3 E=CamPoint.yxz*.01-StageShift.xyz;
+float3 v=normalize(Eye.yxz);
+float depth=length(P-E);
+float2 skyuv=float2(atan2(-v.x,-v.y),-v.z);
+float f=Texture2DSample(Nap,NapSampler,skyuv*1.768).a;
+float3 col=lerp(float3(.021,.061,.091),float3(.007,.017,.051),smoothstep(-.2,.58,-v.z));
+col*=.62+.62*f;
+float3 cloth=lerp(float3(.237,.114,.127),float3(.026,.107,.166),smoothstep(-.116,.143,-v.z));
+cloth=lerp(cloth,float3(.007,.016,.062),smoothstep(.044,.374,-v.z));
+float sand=length(normalize(float3(16.612,45.296,14.139)-E)+v);
+float rise=smoothstep(2.33,6.48,E.z);
+cloth+=float3(.571,.181,.065)*exp2(-38.*sand*sand);
+float haze=Texture2DSample(Nap,NapSampler,skyuv*float2(1.241,3.073)+Clock.x*.00367).b;
+cloth*=.751+.381*f+.129*haze;
+// @mist
+col=lerp(col,cloth,rise*(1.-smoothstep(.01,.296,v.z))*(1.-presence*.917));
+return col;

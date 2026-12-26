@@ -1,0 +1,9 @@
+// A whole fibre catches the key light together. No camera-facing sprites.
+float kind=UV1.x;
+float phase=UV1.y;
+float time=Clock.x;
+float roll=time*(.691+UV0.x*.558)+phase*6.2832;
+float falloff=.443+.557*pow(.5+.5*sin(roll*2.154),2.);
+float along=.62+.38*sin(3.14159*UV3.y);
+float emission=(kind==0.?1.67:(kind<4.?2.11:2.42))*falloff*along;
+return Tint.rgb*emission*float3(1.,.893,.761)+float3(.14,.083,.037);

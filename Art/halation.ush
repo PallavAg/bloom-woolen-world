@@ -1,0 +1,21 @@
+float k=UV1.x;
+float r=length(UV0);
+float r2=dot(UV0,UV0);
+float3 tint=float3(1.,.33,.049);
+float t=Clock.x;
+float f=Tint.r;
+float pulse=.91+.06*sin(4.2*t+f*10.66)+.03*sin(8.91*t+f*1.88);
+float dist=length(WPos.xyz-CamPoint.xyz)*.01;
+float dark=1.-smoothstep(11.,34.,dist)*.77;
+float volume=(.216*exp2(-28.*r2)+.134*exp2(-6.84*r2)+.023*exp2(-2.18*r2));
+if(k>=1.){
+    volume=.418*exp2(-37.*r2)+.097*exp2(-5.91*r2)+4.1*exp2(-442.*r2);
+    volume*=.73+.287*sin(t*4.16+f*41.);
+    if(k==2.)volume*=pow(saturate(.45+.55*sin(t*2.03+f*39.)),2.)*1.26;
+}
+volume*=1.-smoothstep(.72,1.,r);
+float3 direction=-normalize(Eye.yxz);
+float3 cam=CamPoint.yxz*.01;
+float2 portal=(cam+direction*(Gate.y-cam.y)/max(.00001,direction.y)).xz-Gate.xz;
+if(Porthole.x>0.)volume*=1.-smoothstep(Porthole.x-.032,Porthole.x+.023,length(portal));
+return tint*volume*pulse*dark*UV3.y*smoothstep(.564,1.4,dist);

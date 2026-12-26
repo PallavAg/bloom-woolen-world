@@ -1,0 +1,20 @@
+// @common
+float nd = saturate(side*.73+.304);
+float silver=pow(saturate(1.-abs(dot(n,v))),2.);
+float3 amber=lerp(sqrt(pigment),float3(1.,.72,.43),.23);
+col=pigment*(skyFill*(.20+.818*skyVis)+bounce*.55+lightTint*(2.91*nd*sunVis));
+col+=amber*lightTint*sunVis*(.047+1.26*silver)*saturate(side*.95+.53)*(1.+phase*phase);
+col+=.006*skyVis;
+col+=amber*lightTint*(.075*playGlow+.43*comb)*skyVis;
+if(k==12.||k==13.||k==15.||k==5.)col+=float3(1.,.572,.203)*silver*(.3+.77*skyVis)*saturate(side+.62);
+if(k==1.||k==12.||k==18.||k==10.)col+=amber*lightTint*(.169+.473*silver)*sunVis*saturate(side+.431)*skyVis;
+if(k==13.)col+=lightTint*pigment*(.066+.129*skyVis);
+if(k==2.){
+    // The underside of a thread lying on wool catches light from the path.
+    float3 gather=lightTint*(2.327*sunVis)+skyFill*.886;
+    col=lerp(pigment*gather,col,.361);
+    col+=lightTint*sunVis*(.097+.188*silver)*(.378+.622*skyVis);
+    col*=float3(.917,.887,.856);
+}
+if(k==1.||k==18.)col=lerp(col,pigment*(skyFill*skyVis+lightTint*sunVis*1.7),.265)*float3(.887,.926,.906);
+// @air

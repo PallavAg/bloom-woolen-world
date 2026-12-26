@@ -1,0 +1,205 @@
+// @common
+float yarn = (k==3.0 || k==9.0 || k==13.0 || k==16.0) ? 1.0 : 0.0;
+float2 uv = UV0 / max(UV1.y,0.001) / (k==1. || k==2. || k==12. || k==18. ? 2.12:1.34);
+if(k==9.0) {
+    uv.y-=Clock.x*.784;
+    uv.x+=.128*sin(uv.y*1.73+UV0.x*4.);
+}
+float4 t = Texture2DSampleBias(Nap,NapSampler,uv,.51);
+float4 twisted = Texture2DSampleBias(Ply,PlySampler,uv,.46);
+t=lerp(t,twisted,yarn);
+float4 g = Texture2DSample(Nap,NapSampler,uv*float2(.234,-.234)+.16);
+// The loose upper layer must be coarse enough to read over a whole hill.
+// It uses real curved brush paths at a different frequency from the fine nap.
+float amount=(k==12. ? 1.22 : k==1. ? .805 : k==18. ? .95 : k==2. ? .61 :
+       k==19.||k==14. ? .78 : k==15.||k==4. ? .8 : k==0. ? .57 :
+       k==5. ? .48 : k==11.||k==10. ? .58 : k==13. ? .224 : k==7. ? .108 : k==9. ? .57 : 0.);
+float2 capUV=uv*(k==12.?.483:k==1.?.42:k==2.?.53:k==0.?.46:k==18.?.617:.451);
+float4 cap = Texture2DSample(Pile,PileSampler,capUV);
+// Long, partly buried wool curls read on a hillside even when the
+// fine nap is smaller than a pixel. Keep them on the surface in motion.
+float4 roving=Texture2DSample(Pile,PileSampler,uv*float2(.177,.196)+float2(.53,.19));
+float spread=(k==1.?.694:k==18.?.755:k==12.?.35:k==19.?.39:k==0.?.65:k==2.?.34:0.);
+float filament=(roving.z-.49)*spread;
+float locks=(cap.z-.5)*amount;
+float hairLight=(cap.w-.5)*amount;
+float bumpy = k==7.?.161:k==8.?.09:k==13.?.42:k==5.?.355:k==15.?.424:k==12.?.689:.644;
+float distanceFade = 1.-.39*smoothstep(3.8,17.2,length(WPos.xyz-CamPoint.xyz)*.01);
+bumpy*=distanceFade;
+float2 slope = ((t.xy-.5)*1.03+(g.xy-.5)*.33+(cap.xy-.5)*(.911*amount))*bumpy;
+float fleck = (t.z-.5)*1.17+(g.z-.5)*.39+(t.w-.5)*.50+(g.w-.5)*.42;
+float3 vx=ddx(P);
+float3 vy=ddy(P);
+float2 du=ddx(uv),dv=ddy(uv);
+float3 a=cross(vy,n), b=cross(n,vx);
+float3 udir=a*du.x+b*dv.x, wdir=a*du.y+b*dv.y;
+float inv=rsqrt(max(max(dot(udir,udir),dot(wdir,wdir)),1.e-16));
+float3 shading=normalize(n+(slope.x*udir+slope.y*wdir)*inv*sign(dot(vx,a)));
+float diffuse=dot(shading,L);
+if(k==6.0){
+   float grain=sin(uv.x*93.+g.w*15.+t.w*.7);
+   fleck=.25*fleck+.12*grain+.32*(g.w-.5);
+}
+if(k==4.0) fleck+=.075*sin(uv.x*82.)*sin(uv.y*104.);
+pigment *= exp2(fleck*bumpy*.83+(locks*.61+hairLight*.206)*distanceFade+filament*.704);
+pigment *= 1.+ (g.w-.5)*float3(.1,.027,-.08);
+float wrap=smoothstep(-.19,.98,diffuse)*.51+.49*saturate((diffuse+.16)*.868);
+float3 direct = lightTint * (3.52*wrap*sunVis);
+float3 soft = skyFill * (.147+.853*skyVis) + bounce*.494;
+float through = saturate(.44+side*.65);
+float glow=softRim*sunVis*through*(.73+pow(phase,3.)*1.5);
+float3 rimTint = lerp(sqrt(max(pigment,0.)),float3(1.,.736,.42),.298);
+float sheen = pow(saturate(1.-dot(shading,v)),4.);
+float3 fiberLight = rimTint*lightTint*(glow*2.24+.07*sheen*sunVis*through);
+col=pigment*(soft+direct)+fiberLight+(.01*softRim*skyVis);
+if(k==8.) col+=lightTint*.42*pow(saturate(dot(shading,normalize(v+L))),19.);
+if(k==17.) col=pigment*(.879+2.62*summerLight+.128*sin(Clock.x*2.614))+float3(.229,.067,.012);
+if(k==11.) col+=pigment*float3(.26,.18,.15)*(.28+.72*skyVis);
+float catching=saturate(locks*.96+hairLight*.19)*(.46+.54*glow);
+col+=rimTint*float3(1.,.772,.49)*catching*sunVis*(.095+.64*through)*distanceFade;
+float threadTip=smoothstep(.025,.48,filament)*saturate(.46+side);
+col+=rimTint*float3(1.,.64,.279)*threadTip*(.10+.68*sunVis)*skyVis;
+col*=.96+.04*skyVis;
+if(k==1.||k==18.||k==10.||k==2.||k==19.){
+    float fire=comb*.49+playGlow*.115;
+    col+=lightTint*fire*(.135+max(locks,0.)*3.4+.22*softRim)*skyVis;
+}
+if(k==11.)col+=float3(1.,.56,.198)*.14*comb*skyVis;
+if(k==12.||k==13.||k==15.){
+    float scatter=pow(saturate(1.-facing),1.79)*saturate(.54+side);
+    col+=float3(1.,.612,.26)*scatter*(.49+.51*sunVis)*(.29+skyVis*1.36);
+}
+if(k==0.)col+=float3(.008,.018,.018)*skyVis;
+if(k==5.){
+    float litCotton=saturate(.24+up*.59-.28*n.x);
+    float3 cottonDye=lerp(float3(.41,.193,.078),float3(1.31,.948,.647),litCotton);
+    float blanket=.096*fleck+.417*(g.w-.5)+locks*.69;
+    col=lerp(col,pigment*cottonDye*(.1+1.16*skyVis),.415);
+    col+=float3(1.,.512,.193)*pow(saturate(-n.x+.23*n.z),1.72)*sunVis;
+    col*=exp2(blanket);
+}
+if(k==7.)col+=pigment*float3(.241,.168,.134)*(.45+.55*skyVis);
+if(k==8.)col+=.38*pigment;
+if(k==10.){
+   // Dyed lavender reflects a soft pink fill around the base of the catkins.
+   float heather=smoothstep(.041,.151,pigment.b-pigment.g);
+   col+=pigment*lerp(float3(.108,.15,.069),float3(.338,.398,.352),heather)*(.173+.827*skyVis);
+   col+=float3(.952,.548,.282)*heather*softRim*sunVis*.214;
+}
+if(k==1.||k==12.||k==18.) {
+   // Loose loops in the felt pick up a broken gold line on the sun side of each hill.
+   float fringe=saturate((cap.z-.54)*3.16+max(.0,roving.z-.613)*1.89);
+   float lift=saturate(.679+side)*(.39+.61*(1.-facing))*(.46+.54*through);
+   col+=fringe*lightTint*sunVis*lift*(k==12.?.367:k==18.?.188:.134)*skyVis;
+}
+if(k==14.||k==19.){
+    float reflected=(.155+.647*card+.24*up)*(.21+.79*skyVis);
+    col+=pigment*float3(1.,.65,.52)*reflected;
+}
+if(k==4.)col+=pigment*float3(1.,.677,.365)*(.174+.558*card)*skyVis;
+if(k==16.)col+=pigment*float3(.21,.14,.094)*skyVis;
+if(k==12.)col+=pigment*lightTint*.195*skyVis;
+if(k==9.){
+   float2 along=float2(.857,-.515);
+   float advance=dot(P.xy,along);
+   float crossflow=dot(P.xy,float2(.515,.857));
+   float wash=.5+.48*sin(9.41*advance-6.47*Clock.x+sin(5.8*crossflow)+1.8*cos(2.*crossflow-.7*Clock.x));
+   float top=saturate((P.z+.735)*16.);
+   col*=float3(.687,.869,.984);
+   float twist=.5+.5*sin(139.*uv.x+uv.y*5.8+1.43*g.w);
+   col*=.806+.128*twist+.156*wash;
+   col+=lightTint*.062*twist*twist*sunVis*through;
+   col+=float3(.074,.244,.192)*pow(saturate(wash),4.)*(.13+.87*sunVis)*top;
+   col+=float3(.047,.156,.119)*smoothstep(.735,.985,twisted.z)*through*sunVis;
+   float2 coursePt=P.xy-float2(1.52,7.33);
+   float flow=dot(coursePt,float2(.857,-.515));
+   float bedline=dot(coursePt,float2(.515,.857));
+   float surf=advance*4.47+1.12*sin(3.57*crossflow)-Clock.x*4.06;
+   float silk=sin(2.1*surf+1.81*sin(bedline*5.88-Clock.x*1.2)+.47*t.w);
+   float fold=.48+.5*sin(surf+.777*cos(bedline*4.63+flow*1.793)+silk*.387);
+   float rinse=pow(saturate(1.109*fold-.064),5.);
+   float glints=smoothstep(.61,.91,.53*rinse+.717*twisted.b+.21*g.r-.066);
+   float3 creeklight=float3(.659,.986,.938)*(.24+.76*skyVis);
+   col*=.819+.346*fold;
+   col+=top*creeklight*(.182*rinse+.307*glints)*(.194+.806*sunVis);
+   // A broken, coloured glint on each twisted strand. Project the two
+   // live fish into the water from the eye and offset by the weave.
+   float3 pair[2]={MinnowA.xyz,MinnowB.xyz};
+   [unroll]for(int koi=0;koi<2;koi++){
+       float3 fish=pair[koi];
+       float h=fish.z+.663;
+       float wake=top*smoothstep(-.153,.034,h);
+       float height=clamp(h,.0,1.12);
+       float2 shade=P.xy-fish.xy+height*L.xy/L.z;
+       float size=(koi==0?.144:.098)+height*.109;
+       float shadow=exp2(-dot(shade,shade)/(size*size));
+       col*=1.-wake*shadow*(.632-.31*height);
+       float2 glimmer=P.xy-fish.xy-height*v.xy/max(.247,v.z);
+       glimmer+=float2(.13*(wash-.5)+.063*(twist-.5),.11*silk);
+       float2 stretch=glimmer*float2(.934,.676);
+       float shine=exp2(-dot(stretch,stretch)/(size*size));
+       float3 echo=koi==0?float3(1.14,.317,.047):float3(1.27,.719,.254);
+       col=lerp(col,echo,(.312+.161*silk+.192*twist)*wake*shine);
+   }
+   float3 toss[4]={Wake0.xyz,Wake1.xyz,Wake2.xyz,Wake3.xyz};
+   [unroll]for(int ti=0;ti<4;ti++){
+       float age=Clock.x-toss[ti].z;
+       float2 outward=P.xy-toss[ti].xy;
+       float dist=length(outward);
+       float adv=age-dist*.872+.026*(g.w-.5);
+       float ring=sin((adv+.079)*18.08);
+       float strength=smoothstep(-.091,.049,adv)*(1.-smoothstep(.023,.90,adv))*exp2(-dist*1.154);
+       float flare=exp2(-133.*abs(adv+.028)*abs(adv+.028));
+       float froth=max(.0,ring)*strength;
+       col*=1.-.43*max(.0,-ring)*strength;
+       col+=creeklight*(.719*froth+.254*flare)*top;
+   }
+}
+if(k==22.||k==23.){
+    col=lerp(col,pigment*float3(1.093,1.568,1.529),.684)+float3(.108,.22,.23)*softRim;
+    col+=float3(1.51,1.117,.56)*pow(saturate(.76*side+.42),5.);
+}
+if(k==24.) col+=pigment*float3(.69,.46,.328);
+if(k==13.) col+=pigment*lightTint*(.065+.124*skyVis)+float3(1.,.58,.14)*.039*saturate(side+.36);
+if(k==15.) col+=pigment*float3(.157,.098,.061);
+// Overlapping fibres in the compressed walking surface, with a looser
+// second layer of long curls in the moss. Keep both scales anchored in
+// metres to avoid a pattern swimming under the moving camera.
+if(k==1.||k==2.||k==18.||k==19.||k==0.){
+    float pathBlend=float(k==2.);
+    float bankBlend=float(k==18.||k==19.);
+    float farFold=float(k==0.);
+    float woolDistance=length(P-CamPoint.yxz*.01);
+    float2 place=P.xy+P.z*float2(-.238,.451);
+    if(bankBlend>.5||farFold>.5)place=UV0;
+    float2 warp=place+.043*float2(sin(1.78*place.y+.614*place.x),sin(3.291*place.x-.817*place.y));
+    float2 shortMap=warp/(pathBlend>.5?1.961:bankBlend>.5?1.947:farFold>.5?5.71:2.746);
+    float2 longMap=float2(.948*warp.x+.32*warp.y,.948*warp.y-.32*warp.x)/(pathBlend>.5?3.31:bankBlend>.5?3.591:farFold>.5?9.93:6.419)+float2(.263,.718);
+    float4 brush=Texture2DSampleBias(Carded,CardedSampler,shortMap,-.245);
+    float4 curl=Texture2DSampleBias(Carded,CardedSampler,longMap,-.191);
+    float4 loom=lerp(brush,curl,.267+.265*smoothstep(6.5,17.,woolDistance));
+    float fall=lerp(1.,.482,farFold)*(1.-.238*bankBlend);
+    float mound=(loom.z-.571)*1.866+(loom.w-.196)*.881;
+    float ridge=dot(loom.xy-.5,float2(-.667,.746));
+    float scaleLight=fall*(1.162-.443*farFold+.414*pathBlend);
+    col*=exp2(scaleLight*(mound+.618*ridge));
+    float glimmer=max(0.,brush.w-.246)*.616+max(0.,curl.w-.289)*.691;
+    float flow=saturate(.47+.673*side)*(.559+.441*through);
+    float golden=glimmer*fall*(.121+2.91*sunVis*flow)*(.207+.793*skyVis);
+    float3 honey=lerp(float3(1.,.546,.226),float3(1.,.693,.402),pathBlend);
+    col+=honey*golden*(.841+.327*pathBlend);
+    if(pathBlend>.5){
+        float ravel=saturate(.49+.63*(curl.z-.571)+.58*(curl.w-.196));
+        float worn=smoothstep(.278,.591,g.w);
+        col*=float3(.896,.834,.779)*(.734+.323*ravel+.158*worn);
+    }
+    if(k==1.||k==18.){
+        // Darker batting under the curly upper nap separates the short
+        // glints along the rim of each rolling green and turquoise shoulder.
+        float ridgeMask=1.-smoothstep(.23,.831,dot(n,L));
+        float grove=exp2(-.029*dot(P.xy-float2(2.131,10.7),P.xy-float2(2.131,10.7)));
+        col*=lerp(float3(.841,.903,.861),float3(.648,.746,.763),saturate(grove*.543+ridgeMask*.242));
+        col+=lightTint*sunVis*min(.348,glimmer*.883)*fall*(.364+.641*ridgeMask);
+    }
+}
+// @air

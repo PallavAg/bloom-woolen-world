@@ -1,0 +1,154 @@
+// Coordinates are in the same right/forward/up frame as our sculpt.
+float3 P = WPos.yxz * 0.01;
+float3 n = normalize(Nrm.yxz) * Face;
+float3 v = normalize(Eye.yxz);
+float3 L = normalize(float3(-0.566,0.705,0.427));
+float3 lightTint = float3(1.0,0.534,0.263);
+float3 pigment = pow(max(Tint.rgb,0.001),2.18);
+float k = UV1.x;
+float skyVis = saturate(UV2.x);
+float sunVis = saturate(UV2.y);
+float3 bounce = float3(UV3.x,UV3.y,UV3.y*.72);
+if(k==11.)bounce=float3(.07,.05,.035);
+float up = .5+.5*n.z;
+float facing = saturate(dot(n,v));
+float side = dot(n,L);
+float phase = saturate(dot(-v,L)*.5+.5);
+float softRim = pow(1.0-facing,3.5);
+float3 skyFill = lerp(float3(.341,.199,.166),float3(.289,.438,.579),up);
+float3 X = Walker.xyz - P;
+// Penumbra of the moving puppet on the baked set. The contact lobe follows
+// the soles, and the oblique shadow softens naturally with distance.
+float cast = 1.0;
+if ((k < 3.0 || k == 9.0 || k == 10.0 || k == 11.0 || k == 18.0 || k == 19.0) && dot(X,X)<15.0) {
+    float along = dot(X.xy,L.xy)/dot(L.xy,L.xy);
+    float lateral = dot(X.xy,float2(L.y,-L.x)) * 1.105;
+    float height = along*L.z-X.z;
+    float pen = .015 + .075*max(along,0.);
+    float head = length(float2(lateral,height-.785)*float2(1.,1.27)) - .207;
+    float core = length(float2(lateral, max(abs(height-.433)-.107,0.)*1.28)) - .179;
+    float sd=min(head,core);
+    sd-=.011*exp2(-95.*(height-.572)*(height-.572));
+    cast = lerp(1.0,smoothstep(-pen,pen,sd),saturate(along*14.0+.8)*.97);
+    skyVis *= 1.0-.64*exp2(-27.0*dot(X,X.xyz)-5.*max(0.,X.z));
+    sunVis *= cast;
+    skyVis *= .71+.29*cast;
+    pigment*= (float3(.923,.785,.837)+float3(.077,.215,.163)*cast);
+}
+if((k==1. || k==2. || k==18. || k==19. || k==11.) && dot(X,X)<3.44) {
+    float3 shoes[2] = {LeftSole.xyz,RightSole.xyz};
+    [unroll] for (int i=0;i<2;i++) {
+        float3 F = shoes[i]-P;
+        float grd = dot(F,L);
+        float3 dd = F-grd*L;
+        float shaft=max(0.,grd);
+        float penumbra=.025+.076*shaft;
+        float occ=smoothstep(.075-penumbra,.075+penumbra,length(dd));
+        float legLength=saturate((Walker.z+.265-P.z-F.z)*5.);
+        float3 closest=F-L*grd;
+        float3 axis=float3(0.,0.,1.)-L*L.z;
+        float3 sock=closest+clamp(-dot(axis,closest)/dot(axis,axis),0.,.2*legLength)*axis;
+        occ=min(occ,smoothstep(.044-penumbra,.045+penumbra,length(sock)));
+        sunVis*=lerp(1.,occ,saturate(22.*grd+.79));
+        float toe=dot(F.xy,F.xy)*128.+pow(max(F.z-.04,0.)*12.,2.);
+        float contact=exp2(-toe);
+        skyVis*=1.-.99*contact;
+        sunVis*=1.-.99*contact;
+        pigment*=1.-.71*contact;
+    }
+}
+if(k==1.||k==2.||k==18.||k==19.){
+    float2 mapUV=((P.xy+float2(3.,3.))/.016+.5)/float2(804.,1307.);
+    float2 lilac=Texture2DSampleLevel(FlowerPrint,FlowerPrintSampler,mapUV,0.).rg;
+    skyVis*=1.-lilac.r*.84;
+    sunVis*=1.-max(lilac.r*.71,lilac.g);
+    pigment*=1.-.41*lilac.r;
+}
+// Project the rotating cloth paddles onto the sunlit field behind the mill.
+// Their shadow broadens across the hillside as the distance grows.
+if(P.x>4.69 && P.x<12.51 && P.y>8.8 && P.y<15.134 && P.z<2.17 && k!=14.){
+    float ray=(15.134-P.y)/L.y;
+    float2 q=(P+L*ray).xz-float2(6.235,2.949);
+    float angle=.75084-radians(Clock.z);
+    float2 axis=float2(cos(angle),sin(angle));
+    float2 local=abs(float2(dot(q,axis),dot(q,float2(-axis.y,axis.x))));
+    float longSide=max(local.x,local.y);
+    float shortSide=min(local.x,local.y);
+    float radius=.064+.246*smoothstep(.12,1.27,longSide);
+    float feather=.046+.097*ray;
+    float shade=smoothstep(-feather,feather,max(shortSide-radius,longSide-1.342));
+    sunVis*=.19+.81*shade;
+}
+// The sun breaks through the same layer of teased wool that the clouds
+// are made of. Project onto a plane normal to L so the patches drift over
+// an object continuously from its crown down to the felt under it.
+float2 scrim=float2(dot(P,float3(.780,.626,0.)),dot(P,float3(.267,-.333,.904)));
+float2 wind=float2(.001782,.00151)*Clock.x;
+float veilA=Texture2DSampleLevel(Nap,NapSampler,scrim*float2(.041,.095)+wind+.26,4.2).w;
+float veilB=Texture2DSampleLevel(Nap,NapSampler,scrim.yx*float2(-.125,.04)-wind.yx-.73,3.1).w;
+float season=smoothstep(2.32,11.72,Clock.y);
+float summerLight=smoothstep(.17,6.4,Clock.y);
+float swirl=.058*sin(.591*P.x+1.253*P.y-.38*Clock.x);
+float sunPatch=.6*veilA+.4*veilB+swirl;
+float opening=smoothstep(.314,.637,sunPatch);
+float field=(k==1.||k==18.||k==0.||k==10.||k==12.||k==11.)?1.:0.;
+float softShade=lerp(.344,1.14,opening);
+float lane=1.-smoothstep(.76,3.82,length(P.xy));
+softShade=lerp(softShade,max(.824,softShade),lane);
+float throughCloud=(k==5.?0.:k==2.?.65:k==0.?.56:k==9.?.784:k==11.?.79:.24+.76*field);
+float clearing=Clock.y-length(P.xy-Spool.xy)*max(.01,Spool.z);
+float sweeping=smoothstep(.03,.47,Clock.y);
+float comb=exp2(-3.2*(clearing+.07)*(clearing+.07))*sweeping;
+float awake=smoothstep(-.19,1.47,clearing)*sweeping;
+float moment=sweeping*(1.-smoothstep(.62,2.37,Clock.y));
+float sunFactor=lerp(1.,softShade,throughCloud);
+sunVis*=sunFactor*(1.-.362*moment*(1.-awake));
+lightTint*=1.+comb*float3(1.58,.911,.603)+awake*float3(.266,.092,.03);
+skyFill*=1.+season*float3(.016,-.08,-.033)-.086*moment;
+skyFill+=float3(.115,.045,.009)*comb;
+float playGlow=0.;
+if(k==1.||k==2.||k==10.||k==11.||k==18.||k==19.){
+    float3 stamps[3]={Pulse0.xyz,Pulse1.xyz,Pulse2.xyz};
+    [unroll]for(int ii=0;ii<3;ii++){
+        float age=Clock.x-stamps[ii].z;
+        float x=length(P.xy-stamps[ii].xy)-age*1.77;
+        playGlow+=exp2(-42.*x*x)*smoothstep(0.,.128,age)*(1.-smoothstep(.21,1.22,age));
+    }
+    lightTint*=1.+playGlow*float3(.43,.238,.097);
+}
+if(k==1.||k==0.||k==18.||k==10.){
+    float green=smoothstep(-.04,.067,Tint.g-Tint.r);
+    pigment*=lerp(float3(1.,.973,1.),float3(.785,1.021,1.174),green);
+    skyFill*=lerp(float3(1.24,.96,.951),float3(.822,1.07,1.09),green);
+}
+if(k==0.){
+    // The distant folds are dyed blue at the base, cooler than the playable hill.
+    float horizon=smoothstep(15.,29.,P.y);
+    float dyed=smoothstep(-.025,.043,Tint.g-Tint.r);
+    pigment*=lerp(float3(1.,1.,1.),float3(.771,.952,1.172),dyed*horizon);
+    sunVis*=1.-dyed*.174*horizon;
+}
+if(k==1.){
+    // Teal roving beneath the ridge, with a thin strip of yellow-green on top.
+    float2 sector=(P.xy-float2(3.35,11.58))*float2(.238,.343);
+    float pool=exp2(-dot(sector,sector));
+    pigment*=lerp(float3(.979,.974,.95),float3(.464,.649,.717),pool);
+    pigment*=lerp(float3(1.,1.,1.),float3(1.12,1.049,.91),smoothstep(.32,.9,P.z));
+}
+if(k==9.){
+    pigment*=float3(.688,1.091,1.157);
+    sunVis*=.836;
+}
+if(k==19.||k==14.) {
+    pigment*=float3(1.145,1.082,1.15);
+    skyFill*=float3(1.26,1.10,1.11);
+}
+if(k==2.)pigment*=float3(.9,.778,.747);
+if(k==15.||k==7.||k==13.)skyFill*=float3(1.23,1.04,1.);
+if(k==13.)pigment*=float3(1.112,.941,.906);
+if(k==12.)pigment*=float3(1.134,1.07,1.062);
+// The warm bounce card on the stage left balances the seaming shadows.
+float card=saturate(.81*dot(n,float3(-.841,-.327,.425))+.16);
+float heroCloth=(k==13.||k==15.||k==7.||k==3.) ? 1. : 0.;
+skyFill+=float3(1.,.66,.381)*card*card*(.1+.23*heroCloth);
+float3 col=0.;

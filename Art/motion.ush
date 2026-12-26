@@ -1,0 +1,55 @@
+float k=UV1.x;
+float3 w=WPos.yxz*.01;
+float T=Clock.x;
+float3 offset=0.;
+if(k==1. || k==2. || k==10. || k==11. || k==18. || k==19.) {
+   float3 waves[3]={Pulse0.xyz,Pulse1.xyz,Pulse2.xyz};
+   float spring=0.;
+   [unroll] for(int j=0;j<3;j++){
+      float len=length(w.xy-waves[j].xy);
+      float age=T-waves[j].z;
+      float s=len-age*1.77;
+      float lift=(exp2(-s*s*44.)-.57*exp2(-(s-.138)*(s-.138)*44.));
+      spring+=lift*2.6*smoothstep(0.,.086,age)*(1.-smoothstep(.17,1.32,age)) - 3.6*exp2(-len*len*15.-age*age*111.);
+   }
+   float wave=length(w.xy-Spool.xy)-Clock.y/max(.1,Spool.z);
+   float swell=exp2(-wave*wave*3.)*smoothstep(0.,.65,Clock.y);
+   offset.z=spring+swell*4.56;
+   if(k==11.){
+      float distanceUp=saturate(UV3.x);
+      float swing=(sin(w.x*2.79+w.y*3.125+T*1.58)*.73+.51*sin(w.y*4.51-2.51*T));
+      offset.x+=distanceUp*distanceUp*(swing*.854+spring*.46+swell*4.35);
+      offset.y+=distanceUp*distanceUp*cos(.96*w.y+2.67*T)*.44;
+   }
+}
+// The flutter is strongest in the narrow tips, where the wool is lightly packed.
+if(k==12.){
+   float wind=sin(T*1.26+.84*w.x+.333*w.y)+.275*sin(T*2.63+.279*w.x+.506*w.y);
+   float local=smoothstep(.043,2.313,w.z+.23);
+   offset.x+=3.49*wind*(.196+.804*local);
+   offset.y+=1.87*local*sin(T*.957+w.y*.61);
+}
+if(k==10.){
+   offset.x+=.928*sin(2.11*T+.781*w.x+.81*w.y)+.315*sin(4.71*T+2.613*w.z+w.y);
+}
+if(k==9. || k==22.) {
+   float course=dot(w.xy,float2(.857,-.515));
+   float bank=dot(w.xy,float2(.515,.857));
+   // A standing swell carries each entire hank of wool. Shorter folds run
+   // within the swell so the twists stay legible while the river moves.
+   float lift=course*4.47+sin(bank*3.57)-T*4.06;
+   float tuck=cos(course*7.83+bank*3.08-T*5.98);
+   offset.z=2.624*sin(lift)+1.416*tuck+.667*sin(bank*12.37-T*4.26);
+   offset.x=1.67*tuck+.829*cos(lift*1.13);
+   offset.y=.946*sin(lift*1.12);
+   float3 toss[4]={Wake0.xyz,Wake1.xyz,Wake2.xyz,Wake3.xyz};
+   [unroll]for(int ti=0;ti<4;ti++){
+       float age=T-toss[ti].z;
+       float dist=length(w.xy-toss[ti].xy);
+       float adv=age-dist*.872;
+       float key=smoothstep(-.094,.049,adv)*(1.-smoothstep(.023,.91,adv));
+       float ring=sin((adv+.079)*18.08)*key*exp2(-dist*1.43);
+       offset.z+=ring*(ti<2?7.16:4.55);
+   }
+}
+return offset.yxz;

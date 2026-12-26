@@ -1,0 +1,25 @@
+// The cloth before dawn. Thin illuminated tufts picked out in the nap
+// move very slowly while the player waits at the title screen.
+if(Weaving.y>.5){
+    float2 arcPoint=d.xz/max(.27,d.y);
+    arcPoint.y+=.067;
+    float edge=length((arcPoint+float2(.037,-.012))*float2(2.24,4.22));
+    float warmth=exp2(-2.68*dot(arcPoint+float2(.39,-.228),arcPoint+float2(.39,-.228))*5.);
+    float vellum=exp2(.312*(n.z-.523)+.31*(g.w-.527)+.31*(little.z-.5)+.277*(g.z-.5));
+    float3 indigo=lerp(float3(.023,.114,.149),float3(.004,.014,.039),smoothstep(.0,1.142,edge));
+    indigo+=float3(.181,.076,.026)*warmth;
+    float2 needle=arcPoint-float2(-.375,.244);
+    float ang=atan2(-needle.y,needle.x);
+    float beam=(.5+.5*cos(ang*29.2+.193*sin(Clock.x*.56)+.513*n.z));
+    float silky=.61+.39*sin(13.9*ang+.087*Clock.x);
+    float scatter=exp2(-dot(needle,needle)*13.)*.173*(.739*beam+.261*silky)*(.42+g.w);
+    indigo+=float3(1.,.635,.28)*scatter;
+    // Irregular loops of indigo wool in the shade behind the letters.
+    float2 knit=arcPoint*float2(128.,139.)+.13*float2(n.z,g.z)+.17*sin(arcPoint.yx*58.);
+    float warp=abs(frac(knit.x+.5)-.5);
+    float weave=.5+.5*cos(6.28318*(knit.y+warp*1.391));
+    float knot=smoothstep(.0,.22,warp)*(1.-smoothstep(.206,.497,warp));
+    vellum*=.897+.237*knot*weave+.093*weave;
+    float dawn=smoothstep(.524,3.437,Weaving.x);
+    col=lerp(indigo*vellum,col,dawn);
+}

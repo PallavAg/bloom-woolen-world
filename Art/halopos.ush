@@ -1,0 +1,21 @@
+float k=UV1.x;
+float3 p=WPos.yxz*.01;
+float3 v=CamPoint.yxz*.01;
+// The acorn, lanterns, flower cups and little moths all pivot around
+// different joints. Recover the actual transformed center of each quad.
+float3 diagonal=TransformLocalVectorToWorld(Parameters,float3(0.,UV0.x,UV0.y)*UV1.y).yxz;
+float3 c=p-diagonal;
+float radius=length(diagonal)*.707106781;
+float t=Clock.x;
+float seed=Tint.r;
+if(k==1.){
+    c+=float3(.06*cos(t*2.38+seed*6.),.044*sin(t*1.07+seed*4.91),.085*sin(t*1.129+seed*6.3));
+}
+if(k==2.){
+    c+=float3(.41*cos(t*.72+seed*3.49),.36*sin(t*.529+seed*7.41),.58*sin(t*.617+seed*9.63));
+}
+float3 ray=normalize(v-c);
+float3 side=normalize(cross(float3(.0,.0,1.),ray));
+float3 up=cross(ray,side);
+float3 q=c+(.219*ray+side*UV0.x+up*UV0.y)*radius;
+return 100.*(q-p).yxz;

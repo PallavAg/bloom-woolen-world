@@ -1,0 +1,71 @@
+// Dust in a low sun. Use the same dyed fabric map to vary the density
+// of the light along and across the path of each ray. Keep a fixed eye
+// direction for the glint as the camera circles the bridge.
+float3 rd=-normalize(Eye.yxz);
+float oblique=smoothstep(.53,.93,rd.y);
+float dusk=smoothstep(3.41,10.11,Clock.y)*smoothstep(354.,639.,CamPoint.z);
+float2 arc=rd.xz/max(rd.y,.36);
+arc+=float2(.262,.167)*dusk;
+float2 r=(arc-float2(-.306,.161))*float2(1.,-1.);
+float sr=max(.0001,length(r));
+float drift=.14*sin(.175*Clock.x)+.12*sin(.323*Clock.x+2.);
+float theta=atan2(r.y,r.x);
+float2 raysUV=float2(theta,sr);
+float4 gaps=Texture2DSampleLevel(Nap,NapSampler,raysUV*float2(.843,.592)+float2(.087*drift,.010*Clock.x),2.67);
+float4 fleeces=Texture2DSampleLevel(Nap,NapSampler,raysUV*float2(2.12,6.43)+float2(.00212,.015)*Clock.x,2.18);
+float4 lint=Texture2DSampleLevel(Nap,NapSampler,arc*6.63+float2(.034,-.015)*Clock.x,1.31);
+float whorl=theta+.047*drift+.038*(gaps.w-.5);
+float windows=.78*exp2(-117.*(whorl-.575)*(whorl-.575))
+             +.48*exp2(-230.*(whorl-.267)*(whorl-.267))
+             +.776*exp2(-69.*(whorl-.918)*(whorl-.918))
+             +.282*exp2(-195.*(whorl-1.32)*(whorl-1.32));
+float spun=.779+.116*sin(whorl*53.+drift)+.088*cos(whorl*119.-drift);
+float density=clamp(.91+1.49*(gaps.w-.5)+1.09*(fleeces.w-.5)+.79*(lint.w-.5)+.56*(lint.z-.5),.08,1.77);
+float copper=exp2(-158.*sr*sr);
+float tuft=saturate(.54+1.52*(fleeces.w-.5)+1.823*(lint.z-.5)+.95*(lint.w-.5));
+float rays=2.21*windows*spun*exp2(-18.7*sr)*(.56+.81*tuft);
+float fogDepth=length(WPos.xyz-CamPoint.xyz)*.01;
+float vis=smoothstep(4.2,17.9,fogDepth);
+float aureole=(rays+.42*copper)*density+.254*exp2(-13.*sr);
+float core=3.93*exp2(-1760.*sr*sr)*(.588+.823*lint.w)*smoothstep(10.,38.,fogDepth);
+float3 gold=float3(1.,.358,.096)*aureole+float3(1.,.421,.134)*core;
+col+=oblique*vis*gold*(1.+.386*dusk);
+
+
+// Treat a break in the carded clouds as a bundle of slanting shafts.
+// Integrate through the actual view segment, clipped at the visible wool.
+// Each open lane has a soft outer veil and three denser sunlit threads.
+float3 startEye=CamPoint.yxz*.01;
+float3 tiltSun=normalize(float3(-.621,.718,.452));
+float3 lineOfSight=rd-tiltSun*dot(tiltSun,rd);
+float projected=max(.053,dot(lineOfSight,lineOfSight));
+float3 sheer=float3(.0,.0,.0);
+float3 woolDust=float3(1.,.538,.234);
+float glint=pow(saturate(dot(rd,tiltSun)),2.);
+[unroll] for(int slot=0;slot<3;slot++){
+    float3 here=slot==0?float3(-.62,2.98,-.16):(slot==1?float3(1.227,7.084,-.627):float3(4.22,12.631,.414));
+    float width=slot==0?.543:(slot==1?.634:.947);
+    float slow=.148*Clock.x+float(slot)*2.37;
+    here.x+=width*.82*sin(slow);
+    here.y+=.176*cos(slow*1.31);
+    float3 corridor=here-startEye;
+    float nearT=dot(corridor,lineOfSight)/projected;
+    float3 closest=startEye+rd*nearT-here;
+    float lengthUp=dot(closest,tiltSun);
+    float3 dustNear=(closest-tiltSun*lengthUp)/width;
+    float cut=smoothstep(-width,width*2.,fogDepth-nearT)*smoothstep(.78,3.99,nearT);
+    float outside=(1.-smoothstep(2.1,5.57,lengthUp))*smoothstep(-.42,.366,lengthUp);
+    float shade=exp2(-.992*dot(dustNear,dustNear));
+    float sideRay=dot(dustNear,cross(rd,tiltSun)*rsqrt(projected));
+    float fine=.573+.937*exp2(-48.*(sideRay-.43)*(sideRay-.43))+.44*exp2(-96.*(sideRay+.58)*(sideRay+.58));
+    fine+=.14*sin(29.*sideRay+slow+sin(slow*2.81));
+    float span=cut*outside*shade*fine;
+    sheer+=span*(.049+.156*glint)*(.664+.366*abs(sin(slow*2.)))*woolDust;
+}
+col+=sheer;
+// A few longer streaks extend below the existing flare. Fine filaments
+// stay warm at grazing angles while the wool itself retains its contrast.
+float flute=sin(whorl*27.74+drift*8.13)*.5+.5;
+float bars=pow(saturate(flute),6.)+.307*pow(saturate(spun-.177),2.);
+float tea=exp2(-6.34*sr)*smoothstep(.018,.151,sr);
+col+=float3(.51,.219,.063)*tea*bars*windows*oblique*vis*(.43+.756*tuft);

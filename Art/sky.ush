@@ -1,0 +1,13 @@
+float3 d=-normalize(Eye.yxz);
+float2 uv=float2(atan2(d.x,d.y),d.z);
+float4 n=Texture2DSample(Nap,NapSampler,uv*3.);
+float4 g=Texture2DSample(Nap,NapSampler,uv*1.23);
+float4 little=Texture2DSample(Nap,NapSampler,uv*.43);
+float h=smoothstep(-.114,.121,d.z);
+float3 col=lerp(float3(.042,.137,.204),float3(.018,.065,.119),h);
+col*=exp2((n.w-.5)*.27+(n.z-.5)*.387+(g.z-.5)*.23+(.5-g.w)*.15+(little.z-.5)*.135);
+float sun=dot(d,normalize(float3(-.49,1.,.236)));
+float halo=pow(saturate(sun),33.);
+col+=float3(1.,.495,.205)*.062*halo;
+// @shaft
+return col;

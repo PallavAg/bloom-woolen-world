@@ -1,0 +1,10 @@
+// Project the same world-space hoop on both sets using a line through the eye.
+// This makes a full stereo-correct window even on a moving camera.
+// A negative radius keeps the entire night sky, including behind the player.
+if(Porthole.x<0.)return 1.;
+float3 cam=CamPoint.yxz*.01;
+float3 ray=WPos.yxz*.01-cam;
+float2 hole=(cam+(Gate.y-cam.y)*ray/max(.0001,ray.y)).xz-Gate.xz;
+float radius=length(hole);
+float inside=step(radius,Porthole.x)*step(.00001,ray.y);
+return inside;

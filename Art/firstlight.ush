@@ -1,0 +1,61 @@
+if(Weaving.y>.5){
+    float age=Weaving.x-Knot*5.8;
+    float f=smoothstep(.95,3.948,Weaving.x-.031*P.x);
+    float3 dawn=lerp(float3(.381,.526,.682),float3(1.,1.,1.),f);
+    if(k==1.){
+        // Light the bare felt independently until the pieces responsible
+        // for the minute contact shadows have caught up with their shadows.
+        float fiber=exp2(.99*(Texture2DSampleLevel(Nap,NapSampler,UV0*1.538,1.).z-.5));
+        float grazing=.611+1.058*saturate(dot(n,L))+.148*saturate(n.z);
+        float3 opened=pow(max(Tint.rgb,.001),2.135)*float3(1.11,1.033,.948)*grazing*fiber;
+        opened+=float3(.077,.042,.013)*smoothstep(.27,.98,dot(n,L))*fiber;
+        col=lerp(opened,col,smoothstep(2.068+.16*P.y+.026*P.x,2.777+.16*P.y+.026*P.x,Weaving.x));
+    }
+    if(k==9.){
+        // Give the new yarn a lit crest even where the finished bridge
+        // will eventually cast a shadow. Follow the folds of the strands.
+        float combLight=.212+.94*saturate(.721*n.z-.66*n.x);
+        float feed=1.-smoothstep(.011,.142,age);
+        float strand=dot(P.xy,float2(.515,.857));
+        float curl=sin(19.3*strand+sin(P.x*3.1)-1.67*Clock.x);
+        float crest=smoothstep(.32,.94,curl)*feed*combLight;
+        col+=float3(.472,.893,.678)*crest;
+        float fresh=1.-smoothstep(2.177,3.17,Weaving.x);
+        col+=sqrt(pigment)*float3(.262,.527,.382)*combLight*(fresh*.648+.714*feed);
+    }
+    if(k==1.||k==2.){
+        float waveLight=playGlow*(.4+.6*saturate(.53+dot(n,L)));
+        col+=sqrt(pigment)*float3(.39,.225,.087)*waveLight;
+    }
+    if(Knot<.012){
+        float seam=Weaving.x-4.36-(P.z-.835)*.26;
+        col+=float3(.651,.25,.037)*(1.-smoothstep(.01,.086,seam));
+    }
+    float stitch=(1.-smoothstep(.023,.315,age))*(k==2.?.578:k==16.?.684:k==9.?.052:k==19.?.232:.075);
+    col=col*dawn+stitch*(k==9.?float3(.63,1.27,1.31):float3(1.41,.631,.194));
+    if((k==1.||k==2.) && Weaving.x>1.91 && Weaving.x<4.83){
+        // A shallow trough on the lit side of the advancing fold gives
+        // its crest a readable edge even on the pale strand of path.
+        float3 taps[3]={Pulse0.xyz,Pulse1.xyz,Pulse2.xyz};
+        float shade=0.;
+        [unroll] for(int j=0;j<3;j++){
+            float dt=Clock.x-taps[j].z;
+            float r=length(P.xy-taps[j].xy)-dt*1.77+.181;
+            shade+=exp2(-r*r*69.)*smoothstep(.037,.163,dt)*(1.-smoothstep(.274,.956,dt));
+        }
+        col*=1.-float3(.294,.344,.319)*saturate(shade);
+        col+=float3(.144,.09,.031)*playGlow;
+    }
+    // Let the bobbin cast a soft oval onto the trail. The contact follows
+    // the height of the felt, including the rise in the middle of the arch.
+    if(Weaving.x>1.42 && Weaving.x<4.45){
+        float radius=max(.089,Honey.z*.01);
+        float3 thread=(Cotton.yxz*.01-P)/radius;
+        float alongSun=max(0.,dot(thread,L));
+        float3 under=thread-alongSun*L;
+        float shadow=exp2(-dot(under,under)*1.47-alongSun*alongSun*.085);
+        float near=exp2(-dot(thread.xy,thread.xy)*2.87-abs(thread.z-1.)*.76);
+        float amount=smoothstep(1.42,1.911,Weaving.x)*(1.-smoothstep(4.21,4.45,Weaving.x));
+        col*=1.-float3(.84,.894,.815)*amount*saturate(.72*shadow+.592*near);
+    }
+}

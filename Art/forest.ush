@@ -1,0 +1,343 @@
+// Stitch length is measured on the pattern before it is sewn to the surface.
+float3 P=WPos.yxz*.01-StageShift.xyz;
+float3 E=CamPoint.yxz*.01-StageShift.xyz;
+float3 v=normalize(Eye.yxz);
+float3 n=normalize(Nrm.yxz)*Face;
+float depth=length(P-E);
+float3 dye=pow(max(Tint.rgb,.001),2.18);
+float k=UV1.x;
+float sky=saturate(UV2.x);
+float moon=saturate(UV2.y);
+float lamp=max(0.,UV3.x),spill=max(0.,UV3.y);
+float puppet=float(k<20. && k!=16.);
+float3 delta=P-Walker.xyz+StageShift.xyz;
+float3 blue=normalize(float3(-.58,.713,.54));
+float3 gold=normalize(float3(.615,.51,.32));
+float face=saturate(dot(v,n));
+float edge=1.-face;
+float rim=pow(edge,2.39);
+float thread=k==3.||k==13.||k==16.||k==39.||k==41.?1.:0.;
+float2 uv=UV0/max(.005,UV1.y);
+uv*=k==24.||k==25.||k==29.||k==30.||k==31.?.535:.781;
+float4 t=Texture2DSampleBias(Nap,NapSampler,uv,.379);
+float4 weave=Texture2DSampleBias(Ply,PlySampler,uv,.386);
+t=lerp(t,weave,thread);
+float4 coarse=Texture2DSample(Nap,NapSampler,uv*.288+float2(.348,.151));
+float4 pile=Texture2DSample(Pile,PileSampler,uv*.501);
+float4 longWool=Texture2DSample(Pile,PileSampler,uv*float2(.196,.202)+float2(.44,.24));
+float loft=k==7.?.127:k==13.?.47:k==26.?.51:k==8.?.11:k==23.?.79:k==24.?.901:k==29.||k==30.?1.032:k==31.?.972:.816;
+float widthFade=1.-.598*smoothstep(6.,18.,depth);
+float fibers=(pile.z-.5)*1.04+(longWool.z-.5)*.689+(pile.w-.5)*.247;
+float glint=max(.0,pile.z-.592)+max(.0,longWool.z-.641)*.82;
+float carding=(t.z-.5)*.844+(t.a-.5)*.438+(coarse.a-.5)*.518+(coarse.z-.5)*.227;
+float2 slope=((t.xy-.5)*.945+(coarse.xy-.5)*.449+(pile.xy-.5)*1.11+(longWool.xy-.5)*.482)*(loft*.644*widthFade);
+float3 dx=ddx(P),dy=ddy(P),a=cross(dy,n),b=cross(n,dx);
+float2 s=ddx(uv),f=ddy(uv);
+float3 U=a*s.x+b*f.x,V=a*s.y+b*f.y;
+float scale=rsqrt(max(1.e-17,max(dot(U,U),dot(V,V))));
+float3 ns=normalize(n+(U*slope.x+V*slope.y)*scale*sign(dot(dx,a)));
+float filament=loft*widthFade;
+dye*=exp2((carding*.701+fibers*.889)*filament);
+if(k==33.)dye*=1.+.122*sin(uv.x*173.+coarse.w*5.19);
+// Loose ends follow the surface normals of the mesh under the pile.
+// @strand
+// Warm indirect light is preintegrated at every vertex by tracing the physical bell filaments.
+float3 warm=float3(1.,.353,.088);
+float3 cool=float3(.12,.203,.327);
+float up=saturate(.5+.5*n.z);
+float moonlit=saturate(.29+.71*dot(ns,blue))*(.162+.838*moon);
+float3 bounced=lerp(float3(.082,.098,.143),float3(.145,.223,.361),up);
+float3 L=lerp(.55*bounced,bounced,sky)*(.151+.849*sky)+cool*moonlit*1.76;
+float3 col=L*dye;
+float lum=lamp*1.41+spill*.195;
+col+=dye*warm*lum;
+col+=float3(.012,.037,.067)*sky*rim*(.22+moonlit);
+col+=float3(.097,.227,.245)*sqrt(dye)*pow(edge,3.13)*(.18+moonlit*1.68);
+float moonvelvet=(.33+.96*rim)*moonlit;
+col+=filament*(.751*glint+.054*max(0.,carding))*sqrt(dye)*(cool*moonvelvet+warm*(.114*spill+.471*lamp));
+// A little honey-coloured light follows the player. The felt picks it up on both sides of the log.
+float3 guide=Walker.xyz-StageShift.xyz+float3(.181+.269*sin(Clock.x*1.16),.559+.167*sin(Clock.x*.653),.726+.087*sin(2.33*Clock.x));
+float3 toGuide=guide-P;
+float len2=dot(toGuide,toGuide);
+float waft=(.91+.076*sin(4.2*Clock.x)+.03*sin(8.91*Clock.x));
+// The hop reaches the row of bell flowers in sequence. Repeat the light
+// across the fibres of the bell, its gills and the felt underfoot.
+float bellWave=.0;
+if(k==22.||k==23.||k==26.||k==27.||k==29.||k==30.||k==35.||k==36.){
+    float3 press[3]={Pulse0.xyz,Pulse1.xyz,Pulse2.xyz};
+    [unroll]for(int j=0;j<3;j++){
+        float dist=length(P.xy-press[j].xy);
+        float at=Clock.x-press[j].z-.232*dist;
+        bellWave+=smoothstep(.0,.137,at)*(1.-smoothstep(.16,.921,at))*(1.-smoothstep(1.06,5.66,dist));
+    }
+    bellWave=saturate(bellWave);
+    col+=warm*bellWave*sqrt(dye)*(.14*lamp+.147*spill);
+    if(k==29.||k==30.){
+        col+=warm*bellWave*sky*sqrt(dye)*(.089+.389*glint);
+    }
+}
+if(k==22.||k==23.||k==27.||k==35.)waft*=1.+1.39*bellWave;
+float bring=waft*.556*exp2(-1.395*len2)/(.247+len2);
+float sheen=pow(saturate(dot(ns,normalize(toGuide))*.651+.349),1.16);
+if(puppet<.5){
+    float3 key=normalize(float3(-.58,.49,.719));
+    float3 low=Walker.xyz-StageShift.xyz-P;
+    float air=.0;
+    if(k==30.||k==29.||k==31.||k==39.){
+        float3 soles[2]={LeftSole.xyz,RightSole.xyz};
+        float contact=1.;
+        [unroll]for(int i=0;i<2;++i){
+            float3 btm=soles[i]-StageShift.xyz-P;
+            float3 at=btm-float3(-.041,.071,.13);
+            float pen=dot(btm.xy,btm.xy)*169.+pow(max(0.,btm.z-.037)*12.,2.);
+            contact*=1.-.918*exp2(-pen);
+            float2 footprint=btm.xy-float2(.053,.175);
+            air+=.39*exp2(-54.*footprint.x*footprint.x-20.*footprint.y*footprint.y-46.*btm.z*btm.z);
+        }
+        float h=dot(low,low);
+        contact*=1.-.833*exp2(-h*11.3);
+        float2 shape=low.xy-float2(.063,.386);
+        contact*=1.-.511*exp2(-9.*shape.x*shape.x-2.97*shape.y*shape.y-5.91*low.z*low.z);
+        col*=contact;
+        bring*=contact*(1.-saturate(air));
+    }
+    float patch=exp2(-.72*dot(low.xy,low.xy)-1.51*low.z*low.z);
+    col+=warm*(dye*(bring*(sheen*1.63+.239)+.45*patch)+glint*loft*sky*(.458*patch+.38*bring));
+    col+=float3(1.,.435,.139)*rim*sqrt(dye)*bring*.251;
+    if(k==25.||k==24.||k==28.||k==31.||k==39.){
+        col+=dye*float3(.185,.186,.208)*(.153+.847*sky);
+        col+=glint*filament*sky*float3(.089,.121,.147)*(.354+.546*up);
+    }
+    if(k==26.){
+        col+=float3(1.,.438,.179)*dye*(.225+.61*lamp+.166*spill)*sky;
+    }
+    if(k==22. || k==34.){
+        float twist=1.+.279*carding+.386*fibers;
+        col=float3(4.82,1.479,.082)*waft*twist*(.416+.912*face);
+    }
+    if(k==23.)col+=(dye+.068)*float3(1.,.354,.073)*waft*(.837+.128*spill+.242*rim);
+    if(k==27.||k==35.)col=float3(11.,4.036,.72)*waft*(.7+face);
+    if(k==33.)col+=dye*warm*.691*sky;
+}
+if(puppet>.5){
+    // Backlit yarn transmits amber differently to the cream of the coat.
+    float3 honey=float3(1.,.431,.117);
+    float3 left=normalize(float3(-.771,.386,.516));
+    float3 right=normalize(float3(.821,.319,.418));
+    float leftLight=saturate(.208+dot(ns,left)*.792);
+    float rightLight=saturate(.225+dot(ns,right)*.802);
+    float cloth=saturate(.213+sky*.787);
+    float illuminated=(leftLight*1.231+rightLight*1.664+3.581*sheen)*cloth;
+    float across=saturate(1.+dot(n,gold)*.3);
+    float back=saturate((dot(ns,gold)+.671)*.82);
+    float thin=(k==13.?1.65:k==15.?1.18:k==3.?1.07:k==7.?.526:.807);
+    col=dye*(L*1.18+float3(.117,.058,.033)*cloth+honey*(illuminated*.671));
+    col+=sqrt(dye)*honey*thin*(.061+.471*illuminated)*cloth*pow(edge,1.97);
+    col+=honey*(.034+.799*thin)*cloth*rim*(.119+.682*back+.292*leftLight);
+    col+=sqrt(dye)*(.581*glint*filament)*(.43+back)*honey;
+    if(k==13.)col+=dye*float3(.275,.096,.016)*sky;
+    if(k==8.)col+=dye*float3(.921,.395,.091);
+    if(k==7.)col+=dye*float3(.387,.167,.091)*cloth;
+}
+if(k==16.)col+=dye*float3(.29,.181,.077)*(.355+.645*up);
+if(k==30.||k==31.||k==29.){
+    float nearLamp=exp2(-.44*dot(delta,delta));
+    col+=dye*(float3(.058,.072,.104)+float3(.137,.107,.077)*nearLamp)*(.167+.833*sky);
+    col+=max(.0,longWool.z-.57)*filament*float3(.194,.104,.039)*nearLamp*sky;
+}
+if(k==39.)col+=dye*float3(.123,.117,.141)+sqrt(dye)*float3(.097,.093,.117)*(.581*glint+.694*rim);
+if(k==25.){
+    col*=float3(.629,.917,.972);
+    col+=float3(.005,.007,.014)*sky;
+}
+if(k==16.)col+=float3(.747,.367,.091)*sky*rim*exp2(-dot(delta,delta)*.43);
+if(k==22.||k==23.)col*=float3(1.,.811,.531);
+if(k==23.){
+    // The thin scalloped shade has a darker crown and a transparent rim.
+    float under=saturate(-.91*ns.z+.37);
+    float punched=exp2(.921*carding+.853*fibers);
+    float trans=.571+.417*under+.137*rim;
+    col=col*float3(.94,.82,.71)*trans*punched;
+    col+=sqrt(dye)*float3(.17,.083,.014)*rim*waft;
+}
+if(k==22.){
+    col*=float3(1.014,.944,.674)*(.912+.063*rim);
+    col+=float3(.112,.044,.001)*filament*glint;
+}
+if(k==26.){
+    float pleat=saturate(.59-.44*ns.z+.212*carding);
+    col*=float3(.964,.866,.872)*(.772+.395*pleat);
+    col+=float3(.048,.016,.007)*sqrt(dye)*(.381+glint+rim);
+}
+if(k==27.||k==34.)col*=float3(.843,.842,.77);
+if(k==28.||k==39.)col+=float3(.091,.119,.138)*sky*dye+.018*sky*up;
+// The lantern follows the hand joint, so the light falls across the rope
+// first, then the moss, and brushes the hem on every step.
+float3 acorn=Firelight.xyz-P;
+float distanceNut=dot(acorn,acorn);
+float warmGlow=waft*exp2(-1.184*distanceNut)/(.081+distanceNut);
+float falloff=saturate(.296+.704*dot(normalize(acorn),ns));
+float3 flame=float3(1.,.36,.062);
+float cradle=(.41+.59*sky)*(puppet>.5?.157:.383);
+col+=warmGlow*cradle*flame*((.129+.985*falloff)*dye+sqrt(dye)*(.137*rim+.192*glint));
+if(k==49.)col=(dye*(.376+.829*up+.816*rim)*float3(.836,.567,.329)+sqrt(dye)*flame*(.009+.129*(1.-up)))*exp2(.48*carding+.391*fibers);
+if(k==50.)col=dye*float3(1.084,.857,.615)+.084*flame;
+if(k==51.)col=float3(3.233,1.047,.079)*waft*(.186+face*.938+.58*carding+.769*fibers);
+
+if(k==37.||k==41.){
+    float goldTrim=k==41.?1.:0.;
+    float skirt=.188+.812*sky;
+    float light=saturate(.53+.481*dot(ns,normalize(float3(-.211,-.813,.674))));
+    float coat=light*(.311+.612*skirt+.436*rim);
+    float caress=.5+.5*cos(15.18*length(P-Luna.xyz)-Clock.x*4.41);
+    float cyan=saturate(5.*(dye.g-dye.r));
+    col+=skirt*dye*(float3(.354,.606,.71)*coat+float3(.355,.471,.662)*(.39*cyan+.516*goldTrim));
+    col+=warm*(.107+.287*glint)*sqrt(dye)*skirt*(1.1+face)*(.63+1.873*goldTrim);
+    col+=float3(.047,.231,.312)*sky*(.374+glint)*rim;
+    col+=sqrt(dye)*float3(.381,.789,1.)*Voyage.y*caress*(.358+1.46*goldTrim);
+    float3 soles[2]={LeftSole.xyz,RightSole.xyz};
+    [unroll]for(int q=0;q<2;++q){
+        float3 d=soles[q]-P-StageShift.xyz;col*=1.-.77*exp2(-148.*dot(d,d));
+    }
+}
+if(k==36.)col=float3(7.49,2.211,.31)*(.519+.61*face);
+if(k==48.){
+    col=(.528+.546*waft+.61*rim)*float3(1.34,.726,.383)*dye;
+    col+=float3(.111,.036,.008)*sky*(.573+face);
+}
+float softLight=(.183+.815*up)*saturate(.428+dot(ns,normalize(float3(.31,.859,.233))));
+float highland=smoothstep(2.861,7.24,E.z);
+if(k==24.||k==28.||k==25.){
+    col+=highland*(softLight*.622+.546*pow(edge,2.51))*float3(1.,.446,.312)*sqrt(dye)*(.324+.676*sky);
+    col+=float3(.053,.136,.181)*highland*sky*up*pow(edge,1.39);
+}
+if(k==46.){
+    col=dye*(.345+.425*up)+float3(.271,.145,.119)*pow(up,4.715)*(.886+glint);
+}
+if(k==30.||k==29.||k==31.||k==39.){
+    float3 soleShade[2]={LeftSole.xyz,RightSole.xyz};
+    float press=1.;
+    [unroll]for(int j=0;j<2;++j){
+        float3 gap=soleShade[j]-P-StageShift.xyz;
+        float3 cast=gap-float3(.022,.048,.0);
+        press*=1.-.913*exp2(-133.*dot(gap.xy,gap.xy)-152.*(gap.z-.058)*(gap.z-.058));
+        press*=1.-.451*exp2(-69.*dot(cast.xy,cast.xy)-64.*cast.z*cast.z);
+    }
+    float3 d=delta+float3(.088,.223,0.);
+    press*=1.-.706*exp2(-12.*dot(d.xy,d.xy)-16.*d.z*d.z);
+    float goldNear=exp2(-.68*dot(delta,delta));
+    float strandPeak=pow(saturate((longWool.z-.563)*3.881),2.);
+    col+=float3(.306,.123,.059)*strandPeak*goldNear*sky*(.563+up*.689)*(k==29.?.213:.733);
+    col*=press;
+    if(k==30.)col*=float3(.883,.86,.834);
+    if(k==29.)col*=float3(1.148,1.029,.867);
+}
+if(k==24.||k==25.){
+    float edgeCatch=.189+.811*pow(edge,1.847);
+    float tintLedge=saturate(dot(ns,normalize(float3(-.417,.614,.517))));
+    col+=sqrt(dye)*float3(.025,.161,.149)*(.581*edgeCatch+glint)*tintLedge;
+    col*=float3(.896,1.047,1.052);
+}
+if(k==13.)col*=float3(.903,.871,.814);
+if(k==7.||k==15.||k==13.)col+=sqrt(dye)*warmGlow*float3(.015,.007,.001)*saturate(falloff);
+if(k==16.)col*=float3(1.134,1.124,.994);
+// Light from the nearest three flower cups grazes the handrail. The
+// neighbouring filaments are baked per vertex, this one breathes over the nap.
+if(k==16.||k==29.||k==30.||k==31.||k==39.){
+    float3 stem=float3(-1.213,-.235,1.474);
+    float3 shaft=stem-P;
+    float glintMask=max(0.,(longWool.z-.603)*2.623)+(pile.z>.53?saturate(2.*pile.z-1.06):0.);
+    float flicker=.948+.062*sin(2.88*Clock.x+P.y*.46);
+    float soft=exp2(-.656*dot(shaft,shaft))*(.235+.765*saturate(.137+dot(ns,normalize(shaft))));
+    float3 satin=float3(1.,.442,.167);
+    col+=flicker*soft*sky*satin*(dye*1.38+sqrt(dye)*(.229+.821*rim)*glintMask);
+    if(k==39.)col=lerp(col,col*float3(1.082,1.066,1.031)+.046*satin*(glintMask+rim),.576);
+    // A dim column of lamplight marks each soft stepping stone.
+    float dP=abs(P.x-4.252);
+    float lane=exp2(-6.624*dP*dP-1.186*(P.y-10.877)*(P.y-10.877));
+    col+=float3(1.,.47,.134)*(dye+.029)*sky*lane*(1.054+.589*glintMask);
+}
+if(k==26.){
+    // Let the lit membrane show through the thin edge of a rib.
+    float open=saturate(.37+.91*lamp+.235*spill);
+    float fringe=saturate(.481+carding+.715*fibers);
+    float folds=dot(ns,normalize(float3(.581,-.264,-.724)));
+    col*=.806+.29*open+.12*folds+.197*fringe;
+    col+=float3(.089,.029,.016)*sqrt(dye)*open*fringe;
+}
+if(k==22.||k==51.){
+    float turn=pow(saturate(face),2.32);
+    float catchLight=saturate(smoothstep(.486,.737,pile.z)+.617*smoothstep(.458,.75,longWool.z));
+    col*=lerp(float3(.625,.411,.282),float3(1.10,.994,.93),.154+.713*turn+.324*catchLight);
+    col+=float3(.34,.136,.021)*catchLight;
+}
+if(k==50.)col*=float3(.74,.65,.521);
+if(k==49.)col*=float3(.736,.721,.717);
+if(k==23.)col*=float3(1.053,.985,.949)*(.83+.24*face);
+if(k==24.||k==28.||k==25.){
+    // Cool silk along a moonlit rim. Keep the tones in the far wood.
+    float blueRim=pow(saturate(.227+.902*dot(ns,blue)),1.269)*(.36+.64*moon);
+    float crest=pow(edge,1.527)*(.312+.688*sky);
+    col+=float3(.055,.251,.352)*blueRim*(.38+1.93*glint)*(.236+.764*crest)*(.174+sqrt(dye))*(1.-.727*highland);
+    if(k==25.)col*=float3(.878,.989,.953);
+}
+if(k==27.||k==34.)col*=float3(.887,.877,.853);
+// Once the seed leaves the mitten, the wave that opens each wool rosette
+// leaves a brief pool of warm light on the mushroom below.
+if(k==55.||k==56.||k==24.||k==28.){
+    float arrival=.396+.335*length(P.xy-NightSeed.xy);
+    float age=NightSeed.z-arrival;
+    float warmth=exp2(-1.821*(age-.343)*(age-.343))*step(.0,NightSeed.z);
+    float sunbeam=exp2(-.198*dot(P-Luna.xyz,P-Luna.xyz))*Voyage.y;
+    float breath=.877+.123*sin(.813*P.x+1.782*P.y+2.07*Clock.x);
+    float3 sunrise=float3(1.,.385,.112);
+    if(k==55.||k==56.){
+        float shape=saturate(.4+dot(ns,normalize(float3(-.261,-.479,.573)))*.744);
+        float velvet=(.282+.813*shape+.238*rim+.174*glint);
+        float pulse=warmth*.754+sunbeam*.631;
+        float fromHeart=1.-smoothstep(.201,.909,UV3.x);
+        float3 moonshine=float3(.587,.842,1.134)*(.318-.212*shape);
+        col=dye*(velvet*float3(1.147,1.046,1.217)+moonshine);
+        col+=sqrt(dye)*sunrise*(.043+pulse+fromHeart*fromHeart*.764)*(.489+.611*face);
+        col+=sqrt(dye)*float3(.053,.089,.123)*(.331+rim)*up;
+        if(k==56.)col=(1.167+pulse)*dye*float3(3.55,2.62,1.38)*(.256+.721*shape+.531*face)*breath;
+    }else{
+        col+=sunrise*(sqrt(dye)*.424+.021)*(.227+.779*up)*(warmth+.687*sunbeam);
+    }
+}
+// The log is made of the same carded wool, with stray ends catching light
+// as the acorn swings. Avoid laying a second texture over the air between strands.
+if(k==30.||k==29.||k==31.){
+    float logFace=float(k==30.);
+    float2 coordinates=logFace>.5?P.xy+P.z*float2(-.327,.438):UV0;
+    float4 fine=Texture2DSampleBias(Carded,CardedSampler,coordinates/1.94,-.117);
+    float4 curl=Texture2DSampleBias(Carded,CardedSampler,coordinates/3.788+.214,-.071);
+    float tuft=(fine.z-.571)*.676+(curl.z-.571)*.553+.542*(fine.w-.196);
+    col*=exp2(tuft*(.645+.191*logFace));
+    float napGlint=max(0.,fine.w-.312)+.438*max(0.,curl.w-.399);
+    col+=sqrt(dye)*napGlint*(warm*(.457*bring+.124*warmGlow)+cool*(.128+.534*moonlit))*sky;
+}
+// @mist
+if(k==43.){
+    // Two overlaid fields of ivory wool, with a little darker batting
+    // showing through and a honey-coloured edge next to the stitches.
+    float2 field=(P.xz-float2(16.612,14.139))*float2(.094,.116);
+    float grain=Texture2DSampleLevel(Nap,NapSampler,field+.263,3.45).a;
+    float spun=Texture2DSampleLevel(Nap,NapSampler,field*2.371-.143,3.05).a;
+    float pooled=smoothstep(.306,.744,.413*grain+.587*spun);
+    float shade=.692+.311*pooled+.156*carding+.082*fibers;
+    float hem=smoothstep(.233,.905,face);
+    col=(dye*float3(2.073,1.601,1.114)+float3(.141,.035,.019))*shade*(.718+.31*hem);
+    col*=lerp(float3(1.094,.814,.516),float3(1.,1.,1.),hem);
+}
+if(k==44.)col=dye*float3(1.37,.74,.663)+.034;
+if(k==45.)col=dye*float3(4.1,2.919,1.33)*(.841+.155*sin(Clock.x*1.74+P.y*3.37));
+if(k==47.)col=(dye*float3(2.278,1.057,.682)+float3(.147,.074,.024))*(.734+.471*face)*(.904+.066*sin(Clock.x*3.31+P.x));
+if(k==52.)col=float3(4.822,1.641,.118)*(.614+face);
+if(k==53.)col=dye*float3(2.431,1.464,.764)*(.681+.359*up+.254*rim)+float3(.174,.041,.022);
+if(k==54.)col=dye*float3(3.61,1.714,.672);
+if(k==57.)col=dye*float3(2.23,1.544,.964)*(.625+.658*up)+float3(.087,.034,.009)*rim;
+if(k==58.)col=dye*float3(2.11,1.92,1.578)*(.642+.443*face);
+if(k==35.&&depth>23.)col+=float3(1.57,.414,.076);
+if(k>=43.&&k<=47.&&depth>19.)col=lerp(air,col,smoothstep(1.18,5.11,E.z));
+return max(col,0.);
