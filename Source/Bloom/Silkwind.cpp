@@ -9,6 +9,14 @@ namespace {
     float Lag(float value,float target,float dt,float rate){
         return FMath::Lerp(value,target,1.f-FMath::Exp(-dt*rate));
     }
+    // Height of a wingbeat. A beat can start before the last one has settled,
+    // so rise from the current height and speed instead of from zero.
+    float WingLift(float From,float Rate,float Time){
+        if(Time<0.f)return 0.f;
+        constexpr float Rise=.516f;
+        const float Up=FMath::CubicInterp(From,Rate*Rise,1.f,0.f,FMath::Min(Time/Rise,1.f));
+        return Up*(1.f-Ease(.596f,1.783f,Time));
+    }
     FVector Here(double x,double y,double z){return FVector(y,x,z);}
     struct FWindKey {float T;FVector Seat,Eye;float Lens,Bank;};
     // Arc through the opening between two caps. We reserve separate clearances
@@ -88,6 +96,10 @@ void ABloomStage::Fly(float Dt,float Ahead,float Strafe,bool Kick)
     Ride.Lean=Lag(Ride.Lean,Strafe*Free,Dt,4.78f);
     Ride.Side=FMath::Clamp(Ride.Side+(1.354f*Ride.Lean-Ride.Side*(FMath::Abs(Strafe)>.1f?.42f:.896f))*Dt,-1.f,1.f);
     if(Kick && T>2.45f && T<30.59f && (Ride.Flap<0.f||Ride.Flap>.84f)){
+        constexpr float Step=.001f;
+        const float Now=WingLift(Ride.LiftFrom,Ride.LiftRate,Ride.Flap);
+        const float Next=Ride.Flap<0.f?Now:WingLift(Ride.LiftFrom,Ride.LiftRate,Ride.Flap+Step);
+        Ride.LiftFrom=Now;Ride.LiftRate=(Next-Now)/Step;
         Ride.Flap=0.f;
         Rouse(true);
         Note(TEXT("Wing"),.267f,.862f);
@@ -102,7 +114,7 @@ void ABloomStage::Fly(float Dt,float Ahead,float Strafe,bool Kick)
         UE_LOG(LogTemp,Display,TEXT("Bloom | The lantern leaves the mitten %.3f, %s"),T,Kick?TEXT("wingbeat"):TEXT("breeze"));
     }
     if(Ride.Flap>=0.f)Ride.Flap+=Dt;
-    Ride.Lift=Pulse(.0f,.516f,.596f,1.783f,Ride.Flap);
+    Ride.Lift=WingLift(Ride.LiftFrom,Ride.LiftRate,Ride.Flap);
     const float F=1.f+Ride.Lift*.484f;
     float Tempo=FMath::Lerp(18.07f,7.127f,Ease(.84f,2.301f,T))*F;
     float PreviousBeat=Ride.Beat;

@@ -72,6 +72,7 @@ struct FVisitor
 struct FGlider
 {
     float T=-1.f, Beat=0.f, Flap=-1.f, Lift=0.f;
+    float LiftFrom=0.f, LiftRate=0.f;
     float Side=0.f, Lean=0.f, Velocity=1.f, Roll=0.f, Pitch=0.f;
     float ApproachYaw=0.f, Arrived=-1.f, Chorus=-1.f;
     FVector Start=FVector::ZeroVector;
